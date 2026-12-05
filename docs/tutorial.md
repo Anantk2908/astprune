@@ -188,7 +188,9 @@ for s in dev lite verified; do
 done
 python experiments/make_figures.py --split lite
 python experiments/make_figures.py --split verified
+python experiments/make_report_numbers.py   # report/numbers.tex and results/summary/report_extras.json
 python scripts/fill_docs.py        # copies the tables into README.md and docs/
+python slides/build_slides.py      # needs python-pptx (pip install python-pptx)
 ```
 
 Method names you can pass to `--methods` are listed in `experiments/config.yaml` and built in `src/astprune/registry.py`. A selector variant is a suffix, for example `ast_trained_nosig` or `ast_bm25_perfile`. Another training run is `ast_trained@<run name>`.

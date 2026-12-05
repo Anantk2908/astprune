@@ -266,11 +266,19 @@ def extras() -> None:
                     continue
                 group = "gold" if a["n_gold_functions"] > 0 else "nogold"
                 groups[group].append(a["gold_line_recall"] - b["gold_line_recall"])
+            total = sum(len(d) for d in groups.values())
+            if total:
+                gap = 100 * sum(sum(d) for d in groups.values()) / total
+                keep(f"swerank:linegap:{setting}:{budget}:all:diff", f"{gap:+.1f}")
+                keep(f"swerank:linegap:{setting}:{budget}:all:abs", f"{abs(gap):.1f}")
             for group, diffs in groups.items():
                 if diffs:
                     key = f"swerank:linegap:{setting}:{budget}:{group}"
                     keep(f"{key}:n", len(diffs))
                     keep(f"{key}:diff", f"{100 * sum(diffs) / len(diffs):+.1f}")
+                    # This group's part of the overall mean gap, in points.
+                    keep(f"{key}:share", f"{100 * sum(diffs) / total:+.1f}")
+                    keep(f"{key}:share_abs", f"{abs(100 * sum(diffs) / total):.1f}")
     EXTRAS_JSON.write_text(json.dumps(out, indent=1) + "\n")
 
 

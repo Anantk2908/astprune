@@ -53,7 +53,7 @@ LABELS = {
     "ast_bm25": "AST + BM25",
     "ast_unixcoder": "AST + UniXcoder, zero-shot",
     "ast_ppl": "AST + LLM perplexity",
-    "ast_swerank": "AST + SweRankEmbed-Small",
+    "ast_swerank": "AST + SweRankEmbed-Small*",  # * added after the test runs, see captions
     "ast_trained": "AST + trained ranker (ours)",
     "ast_hybrid": "AST + trained + BM25 fusion",
     "ast_trained_nosig": "Ours, no signature tier",
@@ -437,7 +437,8 @@ def build() -> Deck:
     why += f" and is about {ratio_lo} to {ratio_hi} times faster per file" if ratio_lo and ratio_hi else ""
     deck.bullets(s, [
         "H1, expected | whole functions keep more of the edited code than lines or chunks at the same budget.",
-        "H2, expected | a ranker trained on real fixes beats training-free ranking over the same units.",
+        "H2, expected | training helps most at tight budgets, and the gap shrinks as the budget grows.",
+        "RQ2 | does a ranker trained on real fixes beat training-free ranking over the same units?",
         why + ".",
         "Assumption, not tested end to end | keeping the edited function whole helps the agent fix the bug. "
         "The downstream check later is only a small test of it.",
@@ -570,7 +571,8 @@ def build() -> Deck:
     deck.table(s, ["Lite, recall %", "10%", "25%", "50%"],
                [[LABELS[m], r(m, "r0.10"), r(m, "r0.25"), r(m, "r0.50")] for m in order],
                8.0, 1.9, 4.9, col_widths=[3.2, 0.9, 0.9, 0.9], size=13, highlight=(len(order) - 1,), row_h=row_h)
-    deck.text(s, f"Gold-function recall, mean over {n_lite} issues. Gold files plus direct imports.",
+    deck.text(s, f"Gold-function recall, mean over {n_lite} issues. Gold files plus direct imports."
+                 + (" *Added after the test runs, exploratory." if "ast_swerank" in order else ""),
               8.0, 1.9 + row_h * (len(order) + 1) + 0.15, 4.9, 0.6, size=12, color=SECONDARY)
 
     # 9. hypotheses with intervals
@@ -599,7 +601,7 @@ def build() -> Deck:
     fn_every = all(clears(a, b, bud, "gold_fn_recall") for a, b in h2 for bud in budgets)
     line_ok = [bud for bud in budgets if all(clears(a, b, bud, "gold_line_recall") for a, b in h2)]
     line_miss = [(bud, b) for bud in budgets for a, b in h2 if not clears(a, b, bud, "gold_line_recall")]
-    h2_text = (f"H2 holds on function recall at {'every budget' if fn_every else 'most budgets'}"
+    h2_text = (f"RQ2: training beats the untrained rankers on function recall at {'every budget' if fn_every else 'most budgets'}"
                + (f", and on line recall at {joined([budget_name(b) for b in line_ok])}" if line_ok else "") + ".")
     for bud, b in line_miss:
         h2_text += (f" At {budget_name(bud)} the line-recall gap to {LABELS[b]} is "
@@ -615,7 +617,7 @@ def build() -> Deck:
         "H1 holds for function recall. Whole functions beat lines and chunks by a wide margin.",
         h1_text,
         h2_text,
-    ] + ([f"With gold files plus imports the lead over BM25 is largest at {budget_name(peak)}, and with fixed "
+    ] + ([f"H2 holds with gold files plus imports: the lead over BM25 is largest at {budget_name(peak)}, and with fixed "
           f"1k to 4k token budgets it {'grows with the budget' if fixed == sorted(fixed) else 'does not shrink steadily'}. "
           f"With gold files only it peaks at {budget_name(max(gold_only, key=gold_only.get))}."]
          if peak and None not in gold_only.values() and None not in fixed else []),
@@ -709,14 +711,16 @@ def build() -> Deck:
                        pruner_note)
         deck.table(s, ["Lite, theirs / ours", "Files", "Issues", "Fn recall 10%", "Fn recall 25%",
                        "Line recall 25%", "Parses %", "s per file"],
-                   [[row[0], row[1].replace("Gold files + direct imports", "gold + imports").replace("Gold files only", "gold files"),
+                   [[row[0].replace(" (post hoc)", "*"), row[1].replace("Gold files + direct imports", "gold + imports").replace("Gold files only", "gold files"),
                      row[2], row[3], row[4], row[7], both(row, 8), both(row, 9)] for row in rows],
                    0.7, 1.9, 11.9, col_widths=[3.3, 1.6, 0.8, 1.45, 1.45, 1.5, 1.35, 1.25], size=13)
-        timing = "Our s per file reuses unit embeddings cached across issues."
+        timing = ("With gold + imports, s per file for the two bi-encoders (ours and SweRankEmbed-Small) reuses "
+                  "unit embeddings cached across issues.")
         if cold_lo and cold_hi:
             timing += f" With cold caches ours takes {cold_lo} to {cold_hi} ms per file."
         deck.text(s, "Fn recall: the whole function survives. Line recall: share of edited lines that survive, "
-                     "the metric that suits line pruners. " + timing,
+                     "the metric that suits line pruners. " + timing
+                     + (" *Added after the test runs, exploratory." if any("SweRank" in row[0] for row in rows) else ""),
                   0.7, 1.9 + 0.42 * (len(rows) + 1) + 0.3, 11.9, 0.9, size=14, color=SECONDARY)
     else:
         deck.skipped.append("third-party baselines (results/tables/lite_external.md missing)")
@@ -726,8 +730,9 @@ def build() -> Deck:
     if scaling_fig.exists() and scaling and "ast_trained" in scaling.get("methods", {}):
         s = deck.slide("More candidate files, and what it costs", "Evaluation",
                        "Recall as the candidate set grows from 5 to 20 retrieved files, and what each file costs. "
-                       "These times are cold: nothing is cached between issues, so they are higher than the "
-                       "per-file times from the test runs, where unit embeddings are reused.")
+                       "These are cold times on BM25-retrieved files. The test-run times on the previous slide use "
+                       "cached embeddings: about the same with gold files only, much lower with gold + imports, "
+                       "where imported files recur.")
         deck.picture(s, scaling_fig, 0.5, 1.7, 5.0, 3.3)
         shown = [m for m in ("ast_trained", "ast_bm25", "ast_unixcoder") if m in scaling["methods"]]
         by_k = {m: {p["k"]: p for p in scaling["methods"][m]} for m in shown}

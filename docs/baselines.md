@@ -64,7 +64,7 @@ It was added on Dec 5, after the test runs, and played no part in any choice fro
 - **Code:** `src/astprune/scorers/swerank.py`, method `ast_swerank`.
 - **Transformers 5:** the downloaded model code was written for transformers 4. It needs `safe_serialization=True` to find `model.safetensors`, and the `get_extended_attention_mask` helper that transformers 5 removed is put back with the 4.x behaviour. Both are in the adapter. The model code revision is pinned too (`92d97331f1f4b6a366c1f161354b9f3390cc219f` of `Snowflake/snowflake-arctic-embed-m-long`).
 - **Ran on:** all 300 Lite issues in all five candidate settings, 22 minutes on the RTX 4060 (manifest `results/runs/lite/manifests/20261205_062023.json`). Not run on Verified.
-- **Results:** it is the strongest ranker we did not train. With gold files + imports it keeps 90.1% at the 25% budget (per-issue recall), against 82.1% for perplexity ranking and 94.3% for ours. Ours is ahead on gold-function recall by +4.2 [+1.1, +7.5] points there and by +10.0 [+5.2, +15.0] with gold files only, and ahead in every Lite setting at the 10% and 25% budgets. On gold-line recall the two are level at 10% and 25%, and at 50% SweRank keeps more edited lines (94.8% against 91.2%). Most of that gap comes from the 12 issues whose fix changes no function or method: there the per-issue difference is -41.7 points, against -2.0 on the other 274 (`results/summary/report_extras.json`, keys `swerank:linegap:*`). Module-level code is never a positive in our training data, which is a likely reason.
+- **Results:** it is the strongest ranker we did not train. With gold files + imports it keeps 90.1% at the 25% budget (per-issue recall), against 82.1% for perplexity ranking and 94.3% for ours. Ours is ahead on gold-function recall by +4.2 [+1.1, +7.5] points there and by +10.0 [+5.2, +15.0] with gold files only, and ahead in every Lite setting at the 10% and 25% budgets. On gold-line recall the two are level at 10% and 25%, and at 50% SweRank keeps more edited lines (94.8% against 91.2%). About half of that gap (1.7 of 3.7 points) comes from the 12 issues whose fix changes no function or method: there the per-issue difference is -41.7 points, against -2.0 on the other 274 (`results/summary/report_extras.json`, keys `swerank:linegap:*`). Module-level code is never a positive in our training data, which is a likely reason.
 
 ## Results on the same issues
 
@@ -79,11 +79,11 @@ Third-party baselines on lite, LongCodeZip's ranking criterion on our units (AST
 | LongCodeZip (coarse stage) | Gold files only | 95 | 32.2 / 50.7 | 52.5 / 71.1 | 69.1 / 86.8 | +18.6 [+7.0, +30.0] | 65.8 / 67.8 | 17.0 | 7.69 |
 | LongCodeZip (full) | Gold files only | 40 | 28.1 / 57.5 | 41.2 / 78.8 | 56.7 / 91.2 | +37.5 [+21.2, +53.8] | 58.1 / 74.7 | 4.8 | 40.79 |
 | AST + LLM perplexity | Gold files only | 274 | 43.6 / 49.5 | 63.0 / 74.9 | 81.0 / 88.0 | +11.9 [+6.3, +17.5] | 59.6 / 69.3 | 100.0 | 4.27 |
-| AST + SweRankEmbed-Small | Gold files only | 274 | 43.5 / 49.5 | 64.9 / 74.9 | 81.9 / 88.0 | +10.0 [+5.2, +15.0] | 63.8 / 69.3 | 100.0 | 0.24 |
+| AST + SweRankEmbed-Small (post hoc) | Gold files only | 274 | 43.5 / 49.5 | 64.9 / 74.9 | 81.9 / 88.0 | +10.0 [+5.2, +15.0] | 63.8 / 69.3 | 100.0 | 0.24 |
 | AST + trained ranker (ours) | Gold files only | 274 |  |  |  |  |  | 100.0 | 0.16 |
 | SWE-Pruner (released checkpoint) | Gold files + direct imports | 274 | 32.0 / 81.8 | 54.6 / 94.3 | 81.0 / 98.0 | +39.8 [+33.9, +45.7] | 87.6 / 87.8 | 14.7 | 4.29 |
 | AST + LLM perplexity | Gold files + direct imports | 274 | 70.3 / 81.8 | 82.1 / 94.3 | 90.0 / 98.0 | +12.2 [+7.7, +16.8] | 78.9 / 87.8 | 100.0 | 1.76 |
-| AST + SweRankEmbed-Small | Gold files + direct imports | 274 | 75.5 / 81.8 | 90.1 / 94.3 | 94.9 / 98.0 | +4.2 [+1.1, +7.5] | 90.5 / 87.8 | 100.0 | 0.07 |
+| AST + SweRankEmbed-Small (post hoc) | Gold files + direct imports | 274 | 75.5 / 81.8 | 90.1 / 94.3 | 94.9 / 98.0 | +4.2 [+1.1, +7.5] | 90.5 / 87.8 | 100.0 | 0.07 |
 | AST + trained ranker (ours) | Gold files + direct imports | 274 |  |  |  |  |  | 100.0 | 0.03 |
 <!-- /table -->
 
@@ -101,7 +101,7 @@ SWE-Pruner and LongCodeZip are kept out of `requirements.txt`, since they are on
 ```bash
 pip install --no-deps swe-pruner
 huggingface-cli download ayanami-kitasan/code-pruner --local-dir checkpoints/swe_pruner
-pip install --no-deps git+https://github.com/YerbaPage/LongCodeZip.git loguru
+pip install --no-deps git+https://github.com/YerbaPage/LongCodeZip.git@617a30b4e66255fa1c7ad026f703453f76689d1e loguru   # the commit we ran
 python scripts/smoke_external.py swe_pruner          # four issues, prints recall and time
 python scripts/smoke_external.py longcodezip_rank    # run the two LongCodeZip modes separately,
 python scripts/smoke_external.py longcodezip         # together they do not fit in 8 GB

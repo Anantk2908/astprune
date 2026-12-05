@@ -38,9 +38,9 @@ Paired bootstrap differences in gold-function recall, lite, bm25 top-5 files.
 | H2 | AST + trained ranker + BM25 (ours) | AST + BM25 | 1000 tok | +13.3 | [+8.5, +18.1] | <0.001 | 274 |
 | H2 | AST + trained ranker + BM25 (ours) | AST + BM25 | 2000 tok | +16.8 | [+12.1, +21.6] | <0.001 | 274 |
 | H2 | AST + trained ranker + BM25 (ours) | AST + BM25 | 4000 tok | +18.1 | [+13.3, +22.7] | <0.001 | 274 |
-| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small | 10% | +7.2 | [+3.2, +11.5] | <0.001 | 274 |
-| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small | 25% | +4.6 | [+2.0, +7.4] | <0.001 | 274 |
-| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small | 50% | +0.7 | [+0.0, +1.8] | 0.269 | 274 |
-| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small | 1000 tok | +4.9 | [+0.1, +9.7] | 0.045 | 274 |
-| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small | 2000 tok | +3.2 | [-1.4, +7.7] | 0.169 | 274 |
-| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small | 4000 tok | +6.0 | [+2.6, +9.7] | <0.001 | 274 |
+| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small (post hoc) | 10% | +7.2 | [+3.2, +11.5] | <0.001 | 274 |
+| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small (post hoc) | 25% | +4.6 | [+2.0, +7.4] | <0.001 | 274 |
+| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small (post hoc) | 50% | +0.7 | [+0.0, +1.8] | 0.269 | 274 |
+| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small (post hoc) | 1000 tok | +4.9 | [+0.1, +9.7] | 0.045 | 274 |
+| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small (post hoc) | 2000 tok | +3.2 | [-1.4, +7.7] | 0.169 | 274 |
+| post | AST + trained ranker (ours) | AST + SweRankEmbed-Small (post hoc) | 4000 tok | +6.0 | [+2.6, +9.7] | <0.001 | 274 |

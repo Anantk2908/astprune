@@ -2,7 +2,7 @@
 # Runs the live demo from docs/demo_script.md, one step at a time.
 #
 #   demo/present.sh check              before the slot: GPU, checkpoint, tokenizer, warm run
-#   demo/present.sh                    the demo, steps 2 to 6, Enter between steps
+#   demo/present.sh                    the demo, steps 1 to 6, Enter between steps
 #   demo/present.sh --bm25             same, with BM25 ranking (no GPU needed, about 2 s a step)
 #   demo/present.sh --step 4           start from step 4 (to pick up after a problem)
 #   demo/present.sh --no-pause         run straight through (for testing)
@@ -65,12 +65,13 @@ run() {
     if [ "$expect_error" = 1 ]; then
       # The bad-input step should fail, but only with the "file not found" answer.
       # Its output is captured to check that, so keep rich's colours and width.
-      local log
+      # Streamed through tee so the audience sees it live; rich is told it is on a
+      # terminal only when this script is.
+      local log force=""
       log="$(mktemp)"
-      FORCE_COLOR=1 COLUMNS="$(tput cols 2>/dev/null || echo 120)" \
-        eval "\"$PY\" demo/app.py ${args}${scorer}" > "$log" 2>&1
-      code=$?
-      cat "$log"
+      [ -t 1 ] && force="FORCE_COLOR=1 COLUMNS=$(tput cols 2>/dev/null || echo 120)"
+      eval "$force \"$PY\" demo/app.py ${args}${scorer}" 2>&1 | tee "$log"
+      code=${PIPESTATUS[0]}
       [ "$code" = 2 ] && grep -q "file not found" "$log" && expected=1
       rm -f "$log"
     else
@@ -102,11 +103,11 @@ next() {
   return 0
 }
 
-copy_to_clipboard() {
-  if command -v clip.exe >/dev/null 2>&1; then clip.exe; return 0; fi
-  if command -v wl-copy >/dev/null 2>&1; then wl-copy; return 0; fi
-  if command -v xclip >/dev/null 2>&1; then xclip -selection clipboard; return 0; fi
-  if command -v pbcopy >/dev/null 2>&1; then pbcopy; return 0; fi
+copy_to_clipboard() {  # succeeds only if a clipboard tool really took the text
+  if command -v clip.exe >/dev/null 2>&1; then clip.exe 2>/dev/null; return; fi
+  if command -v wl-copy >/dev/null 2>&1; then wl-copy 2>/dev/null; return; fi
+  if command -v xclip >/dev/null 2>&1; then xclip -selection clipboard 2>/dev/null; return; fi
+  if command -v pbcopy >/dev/null 2>&1; then pbcopy 2>/dev/null; return; fi
   cat > /dev/null; return 1
 }
 
@@ -142,7 +143,8 @@ if [ "$MODE" = check ]; then
   ranking="$(echo "$out" | grep -o 'ranking: [a-z0-9]* on [a-z]*' | head -1)"
   echo "${GREEN}ok${OFF}    warm run worked (${ranking:-ranking line not found})"
   case "$ranking" in *"on cuda"*) ;; *) [ "$BM25" = 1 ] || { echo "${YELLOW}warn${OFF}  not on the GPU. Each step will be slow; use --bm25."; problems=1; } ;; esac
-  echo "$out" | grep -q "kept in full" && echo "${GREEN}ok${OFF}    the function the fix changed was kept in full"
+  if echo "$out" | grep -q -- "-> kept in full"; then echo "${GREEN}ok${OFF}    the function the fix changed was kept in full"
+  else echo "${YELLOW}warn${OFF}  the function the fix changed was not kept in full on sample 1"; problems=1; fi
   n="$("$PY" -c 'import json; print(len(json.load(open("demo/sample_inputs.json"))))' 2>/dev/null)"
   if "$PY" demo/app.py --list >/dev/null 2>&1; then echo "${GREEN}ok${OFF}    ${n} demo samples (python demo/app.py --list)"
   else echo "${RED}fail${OFF}  python demo/app.py --list failed"; problems=1; fi

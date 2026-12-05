@@ -261,18 +261,19 @@ def error_categories(name: str) -> None:
     data = json.loads(path.read_text())
     systems = list(data["counts"])
     categories = data["categories"]
-    fig, axes = plt.subplots(1, len(systems), figsize=(4.3 * len(systems), 0.34 * len(categories) + 1.4), sharey=True)
+    fig, axes = plt.subplots(1, len(systems), figsize=(4.6 * len(systems), 0.45 * len(categories) + 1.6), sharey=True)
     axes = [axes] if len(systems) == 1 else list(axes)
     for ax, system in zip(axes, systems):
         counts = [data["counts"][system].get(c, 0) for c in categories]
         ys = list(range(len(categories)))[::-1]
         ax.barh(ys, counts, height=0.55, color=METHODS.get(system, (NEUTRAL,))[0])
         for y, c in zip(ys, counts):
-            ax.text(c + 0.2, y, str(c), va="center", fontsize=8.5, color=INK)
+            ax.text(c + 0.2, y, str(c), va="center", fontsize=12, color=INK)
         ax.set_yticks(ys)
-        ax.set_yticklabels(categories, fontsize=8.5)
-        ax.set_title(f"{label(system)} (n={sum(counts)})", loc="left", fontsize=9.5)
-        ax.set_xlabel("Dropped gold functions")
+        ax.set_yticklabels(categories, fontsize=12)
+        ax.set_title(f"{label(system)} (n={sum(counts)})", loc="left", fontsize=12.5)
+        ax.set_xlabel("Dropped gold functions", fontsize=11.5)
+        ax.tick_params(axis="x", labelsize=11)
         ax.grid(axis="y", visible=False)
     fig.tight_layout()
     save(fig, name)
