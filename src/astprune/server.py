@@ -15,6 +15,7 @@ stdout carries the protocol, so everything else is logged to stderr.
 
 from __future__ import annotations
 
+import logging
 import os
 import sys
 from typing import Any
@@ -80,6 +81,9 @@ def main() -> None:
           file=sys.stderr, flush=True)
     for note in svc.startup_notes:
         print(f"astprune: {note}", file=sys.stderr, flush=True)
+    # The SDK logs every refused call at INFO with a timestamp. The client already
+    # gets the message as an error result, so only show warnings and worse here.
+    logging.getLogger("mcp").setLevel(logging.WARNING)
     mcp.run("stdio")
 
 

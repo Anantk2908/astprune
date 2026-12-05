@@ -1,0 +1,23 @@
+{
+  "runs": 20,
+  "succeeded": 20,
+  "ranking": "trained",
+  "device": "cuda",
+  "server_ready_seconds": {
+    "median": 6.36,
+    "p90": 6.587,
+    "max": 7.191
+  },
+  "first_call_seconds": {
+    "median": 0.612,
+    "p90": 0.636,
+    "max": 0.653
+  },
+  "repeat_call_seconds": {
+    "median": 0.02,
+    "p90": 0.026,
+    "max": 0.026
+  },
+  "what_a_run_checks": "start server, list tools, prune a sample, prune it again, send a bad request and get an error result, prune once more",
+  "failures": []
+}

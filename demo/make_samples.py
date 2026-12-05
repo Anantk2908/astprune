@@ -19,6 +19,17 @@ from astprune.data.datasets import load_processed
 from astprune.data.repos import Repo
 
 DEMO = Path(__file__).resolve().parent
+TITLE_CHARS = 90
+
+
+def short_title(line: str, width: int = TITLE_CHARS) -> str:
+    """Cut a title at a word boundary and mark the cut with "...", so no word is split."""
+    line = " ".join(line.split())
+    if len(line) <= width:
+        return line
+    cut = line.rfind(" ", 0, width - 2)
+    kept = line[:cut] if cut > 0 else line[: width - 3]
+    return kept.rstrip(" ,;:.") + "..."
 
 
 def main() -> None:
@@ -40,7 +51,7 @@ def main() -> None:
                 target = root / path
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_text(repo.read(rec["base_commit"], path) or "")
-        title = next((ln.strip() for ln in rec["issue"].splitlines() if ln.strip()), instance_id)[:90]
+        title = short_title(next((ln.strip() for ln in rec["issue"].splitlines() if ln.strip()), instance_id))
         samples.append({
             "id": instance_id,
             "title": title + (f" ({args.notes[k]})" if k < len(args.notes) else ""),

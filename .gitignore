@@ -13,6 +13,7 @@ data/repos/
 data/processed/
 checkpoints/
 logs/
+.cache/
 results/**/pruned_outputs/
 
 # course material that is not ours to republish

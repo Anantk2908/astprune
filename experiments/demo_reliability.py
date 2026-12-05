@@ -5,7 +5,8 @@
 Each run starts a fresh MCP server (so start-up and model loading are
 included), sends one bundled sample at a random budget, and checks the answer.
 A few deliberately bad requests are mixed in to confirm the server reports
-them and keeps going. Output: results/demo_reliability.json
+them and keeps going. Output: results/demo_reliability.json, or the file
+given with --out.
 """
 
 from __future__ import annotations
@@ -25,6 +26,7 @@ from mcp import Client, StdioServerParameters
 from astprune.data.repos import PROJECT_ROOT
 
 DEMO = PROJECT_ROOT / "demo"
+DEFAULT_OUT = PROJECT_ROOT / "results" / "demo_reliability.json"
 
 
 async def one_run(sample: dict, budget: float, scorer: str | None) -> dict:
@@ -59,6 +61,8 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--runs", type=int, default=20)
     ap.add_argument("--scorer", default=None)
+    ap.add_argument("--out", type=Path, default=DEFAULT_OUT,
+                    help="where to write the summary (default: results/demo_reliability.json)")
     args = ap.parse_args()
     samples = json.loads((DEMO / "sample_inputs.json").read_text())
     rng = random.Random(0)
@@ -87,8 +91,9 @@ def main() -> None:
            "what_a_run_checks": "start server, list tools, prune a sample, prune it again, send a bad request "
                                 "and get an error result, prune once more",
            "failures": [r for r in runs if not r["ok"]]}
-    path = PROJECT_ROOT / "results" / "demo_reliability.json"
-    path.write_text(json.dumps(out, indent=2) + "\n")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    args.out.write_text(json.dumps(out, indent=2) + "\n")
+    print(f"wrote {args.out}")
     print(json.dumps({k: v for k, v in out.items() if k != "failures"}, indent=2))
 
 

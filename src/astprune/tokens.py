@@ -7,11 +7,24 @@ fast, deterministic and not tied to any of the models under test.
 
 from __future__ import annotations
 
+import os
 from functools import lru_cache
 
 import tiktoken
 
+from .data.repos import PROJECT_ROOT
+
 ENCODING_NAME = "cl100k_base"
+
+# tiktoken downloads the encoding file (about 1.7 MB) on first use and by
+# default keeps it in /tmp, which some systems (WSL included) empty on boot.
+# Keep it in the project instead (gitignored), so after one run no network is
+# needed. tiktoken reads this when the encoding is loaded, not when it is
+# imported. A cache folder set by the user is left alone, and so is a project
+# folder we cannot write to, because tiktoken fails if it cannot save there.
+if ("TIKTOKEN_CACHE_DIR" not in os.environ and "DATA_GYM_CACHE_DIR" not in os.environ
+        and os.access(PROJECT_ROOT, os.W_OK)):
+    os.environ["TIKTOKEN_CACHE_DIR"] = str(PROJECT_ROOT / ".cache" / "tiktoken")
 
 
 @lru_cache(maxsize=1)

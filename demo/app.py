@@ -26,6 +26,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.syntax import Syntax
 from rich.table import Table
+from rich.text import Text
 
 DEMO_DIR = Path(__file__).resolve().parent
 SAMPLES_FILE = DEMO_DIR / "sample_inputs.json"
@@ -53,11 +54,19 @@ def request_from_args(args, samples: list[dict]) -> dict:
     """Work out what to ask the server: a bundled sample or the user's own files."""
     if args.files:
         if args.issue_file:
-            issue = Path(args.issue_file).read_text()
+            try:
+                issue = Path(args.issue_file).read_text()
+            except OSError as err:
+                sys.exit(f"Could not read --issue-file {args.issue_file}: {err.strerror or err}")
+            except UnicodeDecodeError:
+                sys.exit(f"Could not read --issue-file {args.issue_file}: it is not a text file")
         else:
             issue = args.issue or ""
         return {"id": "custom", "title": "your files", "issue": issue, "files": args.files,
                 "root": str(Path(args.root or ".").resolve()), "gold": []}
+    if any(value is not None for value in (args.issue, args.issue_file, args.root)):
+        # Without --files these would be ignored and a bundled sample would run instead.
+        sys.exit("--issue, --issue-file and --root need --files too (the files to prune).")
     if not samples:
         sys.exit(f"No samples found at {SAMPLES_FILE}. Pass --files and --issue to use your own.")
     if not 1 <= args.sample <= len(samples):
@@ -147,10 +156,10 @@ def main() -> int:
     ap.add_argument("--sample", type=int, default=1, help="which bundled sample to run (default 1)")
     ap.add_argument("--budget", type=float, default=0.25,
                     help="up to 1: share of the files' tokens. Above 1: a token count (default 0.25)")
-    ap.add_argument("--issue", help="issue text for your own files")
-    ap.add_argument("--issue-file", help="read the issue text from a file")
+    ap.add_argument("--issue", help="issue text for your own files (needs --files)")
+    ap.add_argument("--issue-file", help="read the issue text from a file (needs --files)")
     ap.add_argument("--files", nargs="+", help="your own files, relative to --root")
-    ap.add_argument("--root", help="repository root for --files (default: current folder)")
+    ap.add_argument("--root", help="repository root for --files (needs --files, default: current folder)")
     ap.add_argument("--scorer", choices=["auto", "hybrid", "trained", "bm25"],
                     help="ranking to use (default: auto, which falls back to bm25 without a checkpoint)")
     ap.add_argument("--show-lines", type=int, default=60, help="lines of the pruned view to print, 0 for none")
@@ -164,8 +173,10 @@ def main() -> int:
     request = request_from_args(args, samples)
 
     issue_text = request["issue"].strip()
+    # The title goes on its own line, not in the panel border, so a narrow terminal wraps it instead of cutting it.
+    console.print(Text.assemble(("Issue: ", "bold"), request["title"]))
     console.print(Panel((issue_text[:420] + " ...") if len(issue_text) > 420 else issue_text or "(no issue text)",
-                        title=f"Issue: {request['title']}", expand=False))
+                        expand=False))
     console.print(f"Files the agent wants to read: {', '.join(request['files'])}")
     try:
         with console.status("Starting the MCP server and loading the ranker..."):
