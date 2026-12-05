@@ -90,6 +90,14 @@ class Registry:
                     max_query_tokens=opts.get("max_query_tokens", 256),
                     max_node_tokens=opts.get("max_node_tokens", 384),
                 )
+            elif key == "swerank":
+                from .scorers.swerank import MODEL, REVISION, SweRankNodeScorer
+
+                opts = self.config.get("swerank", {})
+                base = SweRankNodeScorer(
+                    opts.get("model", MODEL), revision=opts.get("revision", REVISION), device=self.device,
+                    max_tokens=opts.get("max_tokens", 1024),
+                )
             elif key == "hybrid":
                 base = HybridScorer([self.scorer("bm25"), self.scorer("trained")], name="hybrid")
             elif key == "hybrid_zs":

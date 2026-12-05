@@ -15,6 +15,7 @@ LABELS: dict[str, str] = {
     "ast_bm25": "AST + BM25",
     "ast_unixcoder": "AST + UniXcoder, zero-shot",
     "ast_ppl": "AST + LLM perplexity",
+    "ast_swerank": "AST + SweRankEmbed-Small",
     "ast_trained": "AST + trained ranker (ours)",
     "ast_hybrid": "AST + trained ranker + BM25 (ours)",
 }

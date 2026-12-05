@@ -119,3 +119,15 @@ lite,oracle,external,ast_trained,longcodezip,f2000,gold_fn_recall,0.39583,0.2222
 lite,oracle,external,ast_trained,longcodezip,f2000,gold_line_recall,0.22734,0.07318,0.38446,0.0034,36
 lite,oracle,external,ast_trained,longcodezip,f4000,gold_fn_recall,0.43827,0.25926,0.62346,0.0,27
 lite,oracle,external,ast_trained,longcodezip,f4000,gold_line_recall,0.16218,0.04911,0.29798,0.0014,27
+lite,oracle,post_hoc,ast_trained,ast_swerank,r0.10,gold_fn_recall,0.05991,0.01186,0.10797,0.0156,274
+lite,oracle,post_hoc,ast_trained,ast_swerank,r0.10,gold_line_recall,0.01846,-0.02759,0.06731,0.4354,286
+lite,oracle,post_hoc,ast_trained,ast_swerank,r0.25,gold_fn_recall,0.10036,0.0517,0.14964,0.0,274
+lite,oracle,post_hoc,ast_trained,ast_swerank,r0.25,gold_line_recall,0.05505,0.00801,0.10388,0.0212,286
+lite,oracle,post_hoc,ast_trained,ast_swerank,r0.50,gold_fn_recall,0.06144,0.02555,0.09854,0.0004,274
+lite,oracle,post_hoc,ast_trained,ast_swerank,r0.50,gold_line_recall,-0.00533,-0.04361,0.03391,0.7884,286
+lite,oracle,post_hoc,ast_trained,ast_swerank,f1000,gold_fn_recall,0.06641,0.00846,0.1224,0.0226,256
+lite,oracle,post_hoc,ast_trained,ast_swerank,f1000,gold_line_recall,0.01591,-0.03974,0.0722,0.5866,264
+lite,oracle,post_hoc,ast_trained,ast_swerank,f2000,gold_fn_recall,0.07754,0.02609,0.12971,0.002,230
+lite,oracle,post_hoc,ast_trained,ast_swerank,f2000,gold_line_recall,0.03383,-0.01749,0.08574,0.1936,235
+lite,oracle,post_hoc,ast_trained,ast_swerank,f4000,gold_fn_recall,0.07832,0.02914,0.12933,0.0026,183
+lite,oracle,post_hoc,ast_trained,ast_swerank,f4000,gold_line_recall,0.04484,-0.00713,0.09828,0.0938,187

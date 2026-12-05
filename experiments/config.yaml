@@ -35,6 +35,14 @@ perplexity:
   max_query_tokens: 256
   max_node_tokens: 384
 
+# SweRank's released bi-encoder (Reddy et al., ICLR 2026) as a ranker over our units.
+# Added on Dec 5, after the test runs. Run as in the authors' evaluation script:
+# query prefix, raw unit code as the document, 1,024 tokens each, dot product.
+swerank:
+  model: Salesforce/SweRankEmbed-Small
+  revision: 745d2a06103a66d3cfa600aa52fc0d3523010daa
+  max_tokens: 1024
+
 # Official third-party baselines. They need extra installs, see the module docstrings.
 longcodezip:
   model: Qwen/Qwen2.5-Coder-1.5B-Instruct
@@ -47,8 +55,9 @@ methods:
   trained: [ast_trained, ast_hybrid]
   perplexity: [ast_ppl]
   external: [longcodezip_rank, longcodezip, swe_pruner]
+  post_hoc: [ast_swerank]          # added Dec 5 after the test runs, see docs/baselines.md
   ablations: [ast_trained_nosig, ast_trained_sig15, ast_trained_sig30, ast_trained_density, ast_trained_perfile,
-              ast_bm25_nosig, ast_bm25_perfile]
+              ast_bm25_nosig, ast_bm25_perfile, ast_bm25_sig15, ast_hybrid_nosig]
 
 # Comparisons named before looking at test results. Each is "A minus B" on
 # gold-function recall, paired over issues. Everything else is exploratory.
@@ -66,6 +75,9 @@ comparisons:
     - [ast_trained, swe_pruner]
     - [ast_trained, longcodezip_rank]
     - [ast_trained, longcodezip]
+  # Added on Dec 5, after the test results were known. Exploratory.
+  post_hoc:
+    - [ast_trained, ast_swerank]
 
 bootstrap:
   resamples: 10000

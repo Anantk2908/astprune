@@ -1,4 +1,6 @@
-"""Tests for the parts of the external baseline adapters that need no model."""
+"""Tests for the external baseline adapters. The one test that loads model weights is skipped when they are not downloaded."""
+
+import pytest
 
 from astprune.baselines.longcodezip import LongCodeZipBaseline, lines_of_output, locate_chunks
 from astprune.parse import parse_source
@@ -30,3 +32,48 @@ def test_unknown_mode_is_rejected():
     except ValueError:
         return
     raise AssertionError("expected ValueError")
+
+
+# SweRankEmbed-Small adapter (src/astprune/scorers/swerank.py).
+
+def test_swerank_attention_mask_matches_transformers_4():
+    import torch
+
+    from astprune.scorers.swerank import _extended_attention_mask
+
+    model = torch.nn.Linear(2, 2).to(torch.bfloat16)
+    mask = torch.tensor([[1, 1, 0], [1, 0, 0]])
+    ext = _extended_attention_mask(model, mask)
+    assert ext.shape == (2, 1, 1, 3) and ext.dtype == torch.bfloat16
+    assert ext[0, 0, 0, 0] == 0 and ext[0, 0, 0, 1] == 0
+    assert ext[0, 0, 0, 2] == torch.finfo(torch.bfloat16).min and ext[1, 0, 0, 1] < -1e30
+
+
+def _swerank_weights_cached() -> bool:
+    try:
+        from huggingface_hub import try_to_load_from_cache
+
+        from astprune.scorers.swerank import MODEL, REVISION
+
+        hit = try_to_load_from_cache(MODEL, "model.safetensors", revision=REVISION)
+        return isinstance(hit, str)
+    except Exception:  # noqa: BLE001 - any problem here just means "not available"
+        return False
+
+
+@pytest.mark.slow
+@pytest.mark.skipif(not _swerank_weights_cached(), reason="SweRankEmbed-Small weights are not downloaded")
+def test_swerank_ranks_the_matching_function_first():
+    from astprune.scorers.swerank import SweRankNodeScorer
+
+    source = (
+        "def parse_date(text):\n    return datetime.strptime(text, '%Y-%m-%d')\n\n\n"
+        "def send_email(to, body):\n    smtp.sendmail(FROM, to, body)\n\n\n"
+        "def resize_image(img, width):\n    return img.resize((width, width))\n"
+    )
+    pf = parse_source(source, "util.py")
+    scores = SweRankNodeScorer(device="cpu").score(
+        "Emails are sent to the wrong address when the recipient list has one entry", [pf])["util.py"]
+    names = [n.name for n in pf.nodes]
+    assert len(scores) == len(pf.nodes)
+    assert names[int(scores.argmax())] == "send_email"

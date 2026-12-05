@@ -71,3 +71,15 @@ lite,bm25_5,H2_training,ast_hybrid,ast_bm25,f2000,gold_fn_recall,0.16758,0.12135
 lite,bm25_5,H2_training,ast_hybrid,ast_bm25,f2000,gold_line_recall,0.14599,0.10076,0.19316,0.0,286
 lite,bm25_5,H2_training,ast_hybrid,ast_bm25,f4000,gold_fn_recall,0.18066,0.1332,0.22749,0.0,274
 lite,bm25_5,H2_training,ast_hybrid,ast_bm25,f4000,gold_line_recall,0.15102,0.10498,0.19796,0.0,286
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,r0.10,gold_fn_recall,0.07238,0.03163,0.11496,0.0004,274
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,r0.10,gold_line_recall,0.031,-0.01102,0.07386,0.144,286
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,r0.25,gold_fn_recall,0.04562,0.02007,0.0736,0.0002,274
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,r0.25,gold_line_recall,0.00922,-0.02004,0.03972,0.551,286
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,r0.50,gold_fn_recall,0.0073,0.0,0.01825,0.269,274
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,r0.50,gold_line_recall,-0.02855,-0.04854,-0.00875,0.0046,286
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,f1000,gold_fn_recall,0.04927,0.00122,0.09732,0.045,274
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,f1000,gold_line_recall,0.01474,-0.03216,0.06211,0.5282,286
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,f2000,gold_fn_recall,0.03193,-0.01369,0.07695,0.169,274
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,f2000,gold_line_recall,-0.00926,-0.05364,0.03597,0.6966,286
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,f4000,gold_fn_recall,0.06022,0.02616,0.09732,0.0008,274
+lite,bm25_5,post_hoc,ast_trained,ast_swerank,f4000,gold_line_recall,0.02368,-0.01288,0.06311,0.2096,286
