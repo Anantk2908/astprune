@@ -12,7 +12,8 @@ issue text + file paths + budget
         |            (function, method, class header, block of other statements)
         v
    scorers/          one score per node against the issue
-        |            bm25.py, encoder.py (zero-shot or trained), perplexity.py, simple.py (random, rank fusion)
+        |            bm25.py, encoder.py (zero-shot or trained), perplexity.py, simple.py (random, rank fusion),
+        |            swerank.py (SweRankEmbed-Small, a baseline added after the test runs)
         v
    select.py         fill the token budget in score order
         |            each node ends up FULL, SIG (signature only) or DROP

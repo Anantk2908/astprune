@@ -68,7 +68,7 @@ The words in the issue (server, restart, settings, DIRS) share little with the f
 
 `sympy__sympy-13146`, "Exponent doesn't fully simplify". The user computes `simplify(res.evalf(5))` and gets `-0.5*x**2.5 + 0.5*x**2.5` instead of 0. The fix is in `AssocOp._eval_evalf` in `sympy/core/operations.py`. It makes `evalf` always rebuild the sum from its evaluated terms, so that equal terms cancel.
 
-The issue names neither the class, the method nor the module. The candidate files hold 576 nodes, many of them about simplification and evaluation, and our ranker places the gold function 184th, below what fits in the 30,665-token budget. Finding it needs knowledge of how SymPy evaluates expressions, which a 125M encoder reading the first 256 tokens of each function does not have. This issue is also the third demo sample.
+The issue names neither the class, the method nor the module. The candidate files hold 576 nodes, many of them about simplification and evaluation, and our ranker places the gold function 184th, below what fits in the 30,665-token budget. Finding it needs knowledge of how SymPy evaluates expressions, which a 126M encoder reading the first 256 tokens of each function does not have. This issue is also the third demo sample.
 
 ### 3. Ranked first, too large to keep
 

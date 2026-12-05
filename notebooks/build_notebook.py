@@ -41,6 +41,9 @@ ROOT = Path.cwd() if (Path.cwd() / "results").exists() else Path.cwd().parent
 def run(*args):
     out = subprocess.run([sys.executable, *args], cwd=ROOT, capture_output=True, text=True)
     print(out.stdout[-1500:] or out.stderr[-1500:])
+    if out.returncode != 0:
+        # Stop here, so a failed step cannot leave the old tables and figures looking current.
+        raise RuntimeError(f"{' '.join(args)} failed with exit code {out.returncode}:\\n{out.stderr[-3000:]}")
 pd.set_option("display.width", 200)
 """)
 md("## 1. Rebuild summaries, tables and figures from the per-issue rows")

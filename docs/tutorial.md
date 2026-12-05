@@ -16,7 +16,7 @@ From a fresh clone to a pruned view of your own files, then to rerunning the exp
 ## 2. Install
 
 ```bash
-git clone <this repository> && cd <folder>
+git clone https://github.com/Anantk2908/astprune.git && cd astprune
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
@@ -28,7 +28,16 @@ There is nothing secret to configure. `.env.example` lists the optional settings
 
 ## 3. The checkpoint
 
-Either download it from the repository's release page and unpack it so that `checkpoints/ranker/best/config.json` exists, or train it (section 7). Check it:
+Either download it from the v1.0 release or train it (section 7). The download is `ranker_best.zip`, about 450 MB. Unzip it in the repository root and it unpacks to `checkpoints/ranker/best/`:
+
+```bash
+curl -L -o ranker_best.zip https://github.com/Anantk2908/astprune/releases/download/v1.0/ranker_best.zip
+unzip ranker_best.zip        # or: python -m zipfile -e ranker_best.zip .
+# or with the GitHub CLI:
+# gh release download v1.0 -R Anantk2908/astprune -p ranker_best.zip && unzip ranker_best.zip
+```
+
+After that `checkpoints/ranker/best/config.json` should exist. Check that the server finds it:
 
 ```bash
 python -c "from astprune.service import PruningService; s = PruningService().load(); print(s.scorer_name, s.device_name, s.startup_notes)"
@@ -37,6 +46,8 @@ python -c "from astprune.service import PruningService; s = PruningService().loa
 You want `trained cuda []`. If you see `bm25 cpu ['Trained ranker not available ...']` the checkpoint was not found, and everything below still works with BM25 ranking.
 
 ## 4. Run the demo
+
+For the presentation, `demo/present.sh check` and then `demo/present.sh` run the whole sequence from [demo_script.md](demo_script.md) step by step. The commands below are what it runs.
 
 ```bash
 python demo/app.py --list        # the bundled sample issues
@@ -74,7 +85,7 @@ in full
 ranking: trained on cuda | server ready in 13.1s | pruning took 3188 ms
 ```
 
-Below that the script prints the first 60 lines of the pruned code. The exact functions listed can differ slightly with BM25 ranking. The first number of milliseconds is larger on a cold start. Repeat calls to a running server take around 50 ms for these files.
+Below that the script prints the first 60 lines of the pruned code. The exact functions listed can differ slightly with BM25 ranking. The first number of milliseconds is larger on a cold start. Sending the same request again to a running server took about 30 ms in our CPU check (`results/demo_reliability.json`), because the same issue and files hit the embedding cache. A new request pays for the encoder again, about 130 to 165 ms per file on the GPU depending on how many files there are (`results/scaling/lite.json`).
 
 Things to try:
 
@@ -156,19 +167,28 @@ python experiments/train_ranker.py --run-name main --promote
 # evaluate on the validation split, then on the test sets
 python experiments/evaluate.py --split dev --methods line_window chunk_bm25 skeleton ast_random ast_bm25 --workers 6 --device cpu
 python experiments/evaluate.py --split dev --methods ast_trained ast_hybrid ast_unixcoder chunk_unixcoder
+python experiments/evaluate.py --split dev --methods ablations     # selector ablations, the basis of the choices frozen on dev
 python experiments/evaluate.py --split lite --methods untrained trained --workers 2
 python experiments/evaluate.py --split verified --methods untrained trained --workers 2
+python experiments/evaluate.py --split lite --methods ast_bm25_nosig --workers 6 --device cpu
+python experiments/evaluate.py --split verified --methods ast_bm25_nosig --workers 6 --device cpu
 
-# tables and figures
+# the rest, one job at a time: encoder ablations on Lite and Verified, SWE-Pruner and LongCodeZip
+# on Lite, scaling, error analysis, perplexity baseline, downstream check, extra seeds, CPU timing.
+# About 20 hours from scratch on our laptop. Finished steps are skipped.
+scripts/run_queue.sh
+
+# SweRankEmbed-Small, added on Dec 5 after the test runs (docs/baselines.md)
+python experiments/evaluate.py --split lite --methods post_hoc
+
+# tables and figures, once every run above has finished
 for s in dev lite verified; do
   python experiments/summarize.py --split $s --quiet
   python experiments/make_tables.py --split $s
 done
 python experiments/make_figures.py --split lite
+python experiments/make_figures.py --split verified
 python scripts/fill_docs.py        # copies the tables into README.md and docs/
-
-# the rest: scaling, error analysis, perplexity baseline, downstream check, extra seeds
-scripts/run_queue.sh
 ```
 
 Method names you can pass to `--methods` are listed in `experiments/config.yaml` and built in `src/astprune/registry.py`. A selector variant is a suffix, for example `ast_trained_nosig` or `ast_bm25_perfile`. Another training run is `ast_trained@<run name>`.
