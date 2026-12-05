@@ -133,7 +133,7 @@ def ablation_table(split: str, setting: str) -> None:
           f"Selector ablations (%), {split}, {SETTING_LABELS[setting].lower()}.")
 
 
-EXTERNAL = ["swe_pruner", "longcodezip_rank", "longcodezip", "ast_ppl"]
+EXTERNAL = ["swe_pruner", "longcodezip_rank", "longcodezip", "ast_ppl", "ast_swerank"]
 
 
 def external_table(split: str) -> None:
@@ -185,10 +185,13 @@ def external_table(split: str) -> None:
                      f"{sum((r['prep_ms'] + r['prune_ms']) / r['n_files'] for r in rows25) / len(rows25) / 1000:.2f}"])
     if len(body) > 2:
         write(f"{split}_external", header, body,
-              f"Third-party baselines on {split}, and LongCodeZip's ranking criterion on our nodes (AST + LLM perplexity), "
+              f"Third-party baselines on {split}, LongCodeZip's ranking criterion on our units (AST + LLM perplexity), "
+              "and SweRank's released encoder as the scorer on our units (AST + SweRankEmbed-Small, added post hoc), "
               "each next to our trained ranker on exactly the issues it ran on. "
               "Recall cells are theirs / ours, in percent. The difference is paired over the same issues, "
-              "with a 95% bootstrap interval. Seconds per file include model scoring, on our laptop GPU.")
+              "with a 95% bootstrap interval. Seconds per file include model scoring, on our laptop GPU. "
+              "For the two bi-encoders (ours and SweRankEmbed-Small) they are amortised over the evaluation run, "
+              "since both cache unit embeddings across issues; cold-cache times for ours are in results/scaling/.")
 
 
 def downstream_table(split: str) -> None:

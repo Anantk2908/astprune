@@ -143,14 +143,16 @@ def stats() -> None:
             xs = [r["prompt_tokens"] for r in rows if r["condition"] == cond and r["instance_id"] in fits]
             if xs:
                 put("s", f"down:{tag}:{cond}:prompt_where_full_fits", f"{sum(xs) / len(xs):,.0f}")
-    path = PROJECT_ROOT / "results" / "demo_reliability.json"
-    if path.exists():
+    for name, tag in (("demo_reliability.json", "demo"), ("demo_reliability_gpu.json", "demo_gpu")):
+        path = PROJECT_ROOT / "results" / name
+        if not path.exists():
+            continue
         d = json.loads(path.read_text())
-        put("s", "demo:runs", d["runs"])
-        put("s", "demo:ok", d["succeeded"])
+        put("s", f"{tag}:runs", d["runs"])
+        put("s", f"{tag}:ok", d["succeeded"])
         for k in ("server_ready_seconds", "first_call_seconds", "repeat_call_seconds"):
             for q, v in d.get(k, {}).items():
-                put("s", f"demo:{k}:{q}", f"{v:.2f}")
+                put("s", f"{tag}:{k}:{q}", f"{v:.2f}")
 
 
 def seeds() -> None:
@@ -174,10 +176,155 @@ def seeds() -> None:
                 put("s", f"seeds:{split}:{budget}:max", f"{max(xs):.1f}")
 
 
+CASES = ["django__django-15388", "sympy__sympy-13146", "django__django-15851"]
+EXTRAS_JSON = PROJECT_ROOT / "results" / "summary" / "report_extras.json"
+
+
+def extras() -> None:
+    """Numbers derived from per-issue files, used by the report and the slides.
+
+    Also written to results/summary/report_extras.json so slides/build_slides.py
+    reads the same values instead of recomputing them.
+    """
+    out: dict[str, object] = {}
+
+    def keep(key: str, value) -> None:
+        out[key] = value
+        put("s", key, value)
+
+    # Too-large losses: how highly the ranker had placed the function it could not fit.
+    err = PROJECT_ROOT / "results" / "error_analysis"
+    for path in sorted(err.glob("lite_oracle_imports_r*_ast_trained.jsonl")):
+        tag = path.stem.split("_")[3]  # r0.10 or r0.25
+        rows = [json.loads(line) for line in path.open()]
+        big = [r for r in rows if r["category"].startswith("function too large")]
+        keep(f"errors:{tag}:ast_trained:too_large_n", len(big))
+        keep(f"errors:{tag}:ast_trained:too_large_top2", sum(r["rank"] <= 2 for r in big))
+    # The three case studies in docs/error_analysis.md.
+    for path in sorted(err.glob("lite_oracle_imports_r*_*.jsonl")):
+        parts = path.stem.split("_")
+        tag, method = parts[3], "_".join(parts[4:])
+        for line in path.open():
+            r = json.loads(line)
+            if r["instance_id"] in CASES:
+                key = f"case:{r['instance_id']}:{method}:{tag}"
+                keep(f"{key}:rank", r["rank"])
+                keep(f"{key}:of", r["n_candidates"])
+                keep(f"{key}:fn_tokens", f"{r['function_tokens']:,}")
+                keep(f"{key}:budget_tokens", f"{r['budget_tokens']:,}")
+    # Downstream: every condition on the issues where whole files fit, so the full-file row is paired.
+    for path in sorted((PROJECT_ROOT / "results" / "downstream").glob("*/rows.jsonl")):
+        tag = path.parent.name
+        rows = [json.loads(line) for line in path.open()]
+        fits = {r["instance_id"] for r in rows if r["condition"] == "full"}
+        keep(f"down:{tag}:full_fits_n", len(fits))
+        for cond in sorted({r["condition"] for r in rows}):
+            xs = [r for r in rows if r["condition"] == cond and r["instance_id"] in fits]
+            if xs:
+                keep(f"down:{tag}:{cond}:edits_gold_where_full_fits",
+                     f"{100 * sum(r['edits_gold_function'] for r in xs) / len(xs):.1f}")
+    # Speed with nothing reused across issues: perplexity ranking on the gold files (its cache key
+    # includes the issue, and gold-only is the first setting it ran) against our cold-cache timing.
+    ppl = None
+    with (SUMMARY / "lite_oracle.csv").open() as fh:
+        for r in csv.DictReader(fh):
+            if r["method"] == "ast_ppl" and r["budget"] == "r0.25" and r["metric"] == "prep_ms_per_file":
+                ppl = float(r["mean"])
+    scaling = PROJECT_ROOT / "results" / "scaling" / "lite.json"
+    if ppl and scaling.exists():
+        cold = [p["ms_per_file"] for p in json.loads(scaling.read_text())["methods"]["ast_trained"]]
+        keep("speed:ppl_gold_only_ms_file", f"{ppl:,.0f}")
+        keep("speed:ours_cold_ms_file_min", f"{min(cold):.1f}")
+        keep("speed:ours_cold_ms_file_max", f"{max(cold):.1f}")
+        keep("speed:cold_ratio_lo", f"{ppl / max(cold):.0f}")
+        keep("speed:cold_ratio_hi", f"{ppl / min(cold):.0f}")
+    # Downstream prompt sizes on the issues where whole files fit (already in numbers.tex via stats()).
+    for path in sorted((PROJECT_ROOT / "results" / "downstream").glob("*/rows.jsonl")):
+        tag = path.parent.name
+        rows = [json.loads(line) for line in path.open()]
+        fits = {r["instance_id"] for r in rows if r["condition"] == "full"}
+        for cond in sorted({r["condition"] for r in rows}):
+            xs = [r["prompt_tokens"] for r in rows if r["condition"] == cond and r["instance_id"] in fits]
+            if xs:
+                out[f"down:{tag}:{cond}:prompt_where_full_fits"] = f"{sum(xs) / len(xs):,.0f}"
+    # SweRankEmbed-Small against our ranker on gold-line recall, split by whether the issue has a
+    # gold function at all. Issues whose fix only touches module-level code or class attributes
+    # have no function positive, which our training never saw.
+    for setting in ("oracle", "oracle_imports", "bm25_5", "bm25_10", "bm25_20"):
+        runs = PROJECT_ROOT / "results" / "runs" / "lite" / setting
+        if not (runs / "ast_swerank.jsonl").exists():
+            continue
+        ours = {(r["instance_id"], r["budget"]): r for r in map(json.loads, (runs / "ast_trained.jsonl").open())}
+        theirs = {(r["instance_id"], r["budget"]): r for r in map(json.loads, (runs / "ast_swerank.jsonl").open())}
+        for budget in ("r0.10", "r0.25", "r0.50"):
+            groups: dict[str, list[float]] = {"nogold": [], "gold": []}
+            for key, a in ours.items():
+                b = theirs.get(key)
+                if key[1] != budget or b is None or a.get("gold_line_recall") is None:
+                    continue
+                if b.get("gold_line_recall") is None:
+                    continue
+                group = "gold" if a["n_gold_functions"] > 0 else "nogold"
+                groups[group].append(a["gold_line_recall"] - b["gold_line_recall"])
+            for group, diffs in groups.items():
+                if diffs:
+                    key = f"swerank:linegap:{setting}:{budget}:{group}"
+                    keep(f"{key}:n", len(diffs))
+                    keep(f"{key}:diff", f"{100 * sum(diffs) / len(diffs):+.1f}")
+    EXTRAS_JSON.write_text(json.dumps(out, indent=1) + "\n")
+
+
+PREREGISTERED = ("H1_granularity", "H2_training", "external")  # named in experiments/config.yaml before the runs
+
+
+def report_only() -> None:
+    """A few counts the report quotes that no summary file holds as one number.
+
+    prereg:<split>:<setting>:* summarises the named comparisons on gold-function
+    recall at the relative budgets: how many there are, how many have an interval
+    above zero, and the largest p-value. external:* counts the issues each sampled
+    third-party run covered.
+    """
+    for path in sorted(SUMMARY.glob("*_paired.csv")):
+        with path.open() as fh:
+            rows = [r for r in csv.DictReader(fh) if r["family"] in PREREGISTERED and r["metric"] == "gold_fn_recall"
+                    and r["budget"].startswith("r") and r["diff"] != ""]
+        if not rows:
+            continue
+        key = f"prereg:{rows[0]['split']}:{rows[0]['setting']}"
+        worst = max(float(r["p"]) for r in rows)
+        put("s", f"{key}:comparisons", len(rows))
+        put("s", f"{key}:above_zero", sum(float(r["lo"]) > 0 for r in rows))
+        put("s", f"{key}:max_p", "$<$0.001" if worst < 0.001 else f"{worst:.3f}")
+    runs = PROJECT_ROOT / "results" / "runs"
+    # Gold-function recall pooled over all gold functions, next to the per-issue mean the tables give.
+    for split in ("lite", "verified"):
+        for method in ("ast_trained", "ast_bm25"):
+            path = runs / split / "oracle_imports" / f"{method}.jsonl"
+            if not path.exists():
+                continue
+            rows = [json.loads(line) for line in path.open()]
+            for budget in ("r0.10", "r0.25"):
+                xs = [r for r in rows if r["budget"] == budget and r["n_gold_functions"] > 0]
+                kept = sum(round(r["gold_fn_recall"] * r["n_gold_functions"]) for r in xs)
+                total = sum(r["n_gold_functions"] for r in xs)
+                put("s", f"pooled:{split}:oracle_imports:{method}:{budget}", f"{100 * kept / total:.1f}")
+                put("s", f"pooled:{split}:oracle_imports:{method}:{budget}:kept", f"{kept:,}")
+                put("s", f"pooled:{split}:oracle_imports:{method}:{budget}:total", f"{total:,}")
+    for path in sorted(runs.glob("*/*/longcodezip*.jsonl")):
+        split, setting = path.parent.parent.name, path.parent.name
+        rows = [json.loads(line) for line in path.open()]
+        key = f"external:{split}:{setting}:{path.stem}"
+        put("s", f"{key}:issues", len({r['instance_id'] for r in rows}))
+        put("s", f"{key}:with_gold", len({r['instance_id'] for r in rows if r["n_gold_functions"] > 0}))
+
+
 def main() -> None:
     summaries()
     stats()
     seeds()
+    extras()
+    report_only()
     header = [
         "% Generated by experiments/make_report_numbers.py. Do not edit.",
         r"\newcommand{\res}[1]{\ifcsname n:#1\endcsname\csname n:#1\endcsname\else\textbf{??}\fi}",

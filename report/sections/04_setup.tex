@@ -8,7 +8,7 @@ Table~\ref{tab:data} lists the splits. Training uses the SWE-bench train split~\
 All tuning used the SWE-bench dev split: 225 issues from 6 repositories that occur in neither the training nor the test data. The proposal did not include a validation split. We added one so that no decision would be made on test data. The checkpoint and every selector setting were fixed on dev and recorded in a commit before the first test run.
 
 \begin{table}[t]
-\caption{Data. ``Gold fn.'' is the number of existing functions and methods changed by the gold patches.}
+\caption{Data. ``Labelled'' counts issues whose gold patch edits a Python file and matches that file at the base commit. ``With gold fn.'' counts labelled issues whose patch changes at least one existing function or method. ``Gold fn.'' is the number of those functions and methods over all issues.}
 \label{tab:data}
 \centering
 \footnotesize
@@ -26,7 +26,7 @@ SWE-bench Verified & \stat{verified:repos} & \stat{verified:instances_total} & \
 \end{tabular}
 \end{table}
 
-\paragraph{Leakage} Train, dev and test share no repository. This is checked in code when training examples are built, and the build stops on any overlap. SWE-bench train and SWE-Gym share two repositories, and \stat{examples:dropped_duplicate} duplicate issues were removed. The field \texttt{hints\_text}, which holds comments written after an issue was filed, is never read.
+\paragraph{Leakage} Train, dev and test share no repository. Before training examples are built, any issue from a dev or test repository is dropped. None were found, and the check is saved in \texttt{results/data/leakage\_check.json} so it can be inspected. SWE-bench train and SWE-Gym share two repositories, and \stat{examples:dropped_duplicate} duplicate issues were removed. The field \texttt{hints\_text}, which holds comments written after an issue was filed, is never read.
 
 \subsection{Labels}
 \label{sec:labels}
@@ -43,7 +43,7 @@ Issues with no gold function, where the patch only changes module-level code or 
 
 An example is an issue with at least one gold function, method or class header. There are \stat{examples:examples} examples from \stat{examples:repos} repositories. As planned in the proposal, patches that change more than five functions are treated as noisy and dropped, which leaves \stat{train:main:examples}. One repository, pandas, would supply a third of the data, so each epoch samples at most 1{,}500 issues per repository.
 
-We fine-tune for 2 epochs (\stat{train:main:steps} steps) with AdamW, learning rate $2\times10^{-5}$ with 5\% warm-up and linear decay, 8 issues per step with gradient accumulation over 2 steps, mixed precision, and gradient checkpointing. Checkpointing matters on an 8\,GB card: a batch of 96 units needs 12\,GB without it and 3.7\,GB with it. Training took \stat{train:main:minutes} minutes on an RTX 4060 Laptop GPU. Recall on dev was measured six times during training through the same code path as the final evaluation, and the best checkpoint (step \stat{train:main:best_step}) was kept.
+We fine-tune for 2 epochs (\stat{train:main:steps} steps) with AdamW~\cite{adamw}, learning rate $2\times10^{-5}$ with 5\% warm-up and linear decay, 8 issues per step with gradient accumulation over 2 steps, mixed precision, and gradient checkpointing. Checkpointing matters on an 8\,GB card: a batch of 96 units needs 12\,GB without it and 3.7\,GB with it. Training took \stat{train:main:minutes} minutes on an RTX 4060 Laptop GPU. Recall on dev was measured six times during training through the same code path as the final evaluation, and the best checkpoint (step \stat{train:main:best_step}) was kept.
 
 \subsection{Candidate files and budgets}
 
@@ -51,31 +51,63 @@ A method can only keep a function that is in a file it was given, so we vary how
 
 \begin{itemize}
 \item \textbf{Gold files + imports} (primary): the files the gold patch edits and up to 15 files they import directly. This isolates pruning quality from file retrieval. Files are passed in alphabetical order, since listing gold files first would give the answer to any method that fills in file order.
-\item \textbf{Gold files only}: the hardest version of the same question, since every candidate unit comes from the right file.
+\item \textbf{Gold files only}: the hardest version of the same question, since every candidate unit comes from the right file and a relative budget is a much smaller number of tokens.
 \item \textbf{BM25 top-$k$}, $k \in \{5, 10, 20\}$: files retrieved from the whole repository, test files excluded. This is the realistic setting, where a gold file can be missing. All gold files are within the top 5 for \stat{lite:all_gold_files_in_top5}\% of Lite issues and within the top 20 for \stat{lite:all_gold_files_in_top20}\%.
 \end{itemize}
 
-Budgets are 10\%, 25\% and 50\% of the candidate tokens, pooled over files. Relative budgets avoid the trivial case in which the files already fit. We also report fixed budgets of 1{,}000, 2{,}000 and 4{,}000 tokens on issues whose candidates exceed them. Tokens are counted with one tokenizer for all methods (tiktoken \texttt{cl100k\_base}), on each method's rendered output.
+This is a change from the proposal, whose first setting, ``oracle files'', is reported here as gold files only. We fixed gold files plus imports as the primary setting in the configuration before training and before any test run, and every decision on dev used it. The reason is that an agent that opens a file often opens what it imports as well, so the ranker should be judged on telling the right code apart from its neighbours. Results for every setting are reported (Table~\ref{tab:settings}).
+
+Budgets are 10\%, 25\% and 50\% of the candidate tokens, pooled over files. Relative budgets avoid the trivial case in which the files already fit. We also report fixed budgets of 1{,}000, 2{,}000 and 4{,}000 tokens on issues whose candidates exceed them. Tokens are counted with one tokenizer for all methods (tiktoken~\cite{tiktoken} \texttt{cl100k\_base}), on each method's rendered output.
 
 \subsection{Methods compared}
+\label{sec:methods}
 
 Every method receives the same files and the same budget.
 
 \begin{itemize}
 \item \textbf{Line window}: the first lines of each file, the same fraction of every file.
-\item \textbf{Chunk RAG}: chunks of about 256 tokens made of whole lines, ranked by BM25 or by zero-shot UniXcoder, kept in rank order.
+\item \textbf{Chunk RAG}: retrieval-augmented generation in the style of RepoCoder~\cite{repocoder}. Files are cut into chunks of about 256 tokens made of whole lines, ranked by BM25 or by zero-shot UniXcoder, and kept in rank order.
 \item \textbf{Skeleton} (after Agentless): every signature, then full bodies in file order. It uses our units and renderer but ignores the issue.
-\item \textbf{AST + random / BM25 / zero-shot UniXcoder / LLM perplexity}: our units and selector with an untrained scorer. The zero-shot encoder is the cleanest control for RQ2, since only the weights differ from ours. The perplexity scorer applies the ranking criterion of LongCodeZip~\cite{longcodezip} to our units: a unit scores high if reading it first makes the issue text easier to predict for Qwen2.5-Coder-1.5B~\cite{qwencoder}.
+\item \textbf{AST + an untrained scorer}: our units and selector, with units ranked in random order, by BM25, by UniXcoder zero-shot, or by LLM perplexity. The zero-shot encoder is the cleanest control for RQ2, since only the weights differ from ours. The perplexity scorer applies the ranking criterion of LongCodeZip~\cite{longcodezip} to our units: a unit scores high if reading it first makes the issue text easier to predict for Qwen2.5-Coder-1.5B-Instruct~\cite{qwencoder}.
 \item \textbf{AST + trained ranker} (ours), and its rank fusion with BM25~\cite{rrf}.
 \item \textbf{Third-party systems}: LongCodeZip and SWE-Pruner, run from the authors' released code. Section~\ref{sec:external} states exactly what was run.
+\item \textbf{AST + SweRankEmbed-Small} (post hoc): our units and selector with SweRank's released encoder~\cite{swerank} as the scorer. It was added after the test results were known and played no part in any design choice.
 \end{itemize}
 
 Line-based baselines are rendered as their kept lines with nothing in between, so they pay no tokens for omission markers. If anything this favours them.
 
+\paragraph{Models and settings} Table~\ref{tab:models} lists the models and datasets. The downstream check loads its model in 4-bit NF4 with double quantization through bitsandbytes. SweRankEmbed-Small is used as in the authors' evaluation code: their query prefix, the unit's code as the document, and up to 1{,}024 tokens for each. BM25 lower-cases identifiers and also indexes their snake\_case and camelCase parts, with $k_1 = 1.2$ and $b = 0.75$. Rank fusion scores a unit by $\sum 1/(60 + \mathrm{rank})$ over the two rankers.
+
+\begin{table}[t]
+\caption{Models, code and datasets, with Hugging Face IDs where they exist.}
+\label{tab:models}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}ll@{}}
+\toprule
+Used for & ID or version \\
+\midrule
+Our encoder (start point) & \texttt{microsoft/unixcoder-base} \\
+Perplexity, LongCodeZip & \texttt{Qwen/Qwen2.5-Coder-1.5B-Instruct} \\
+SWE-Pruner package & \texttt{swe-pruner} 0.1.1 \\
+SWE-Pruner checkpoint & \texttt{ayanami-kitasan/code-pruner} \\
+LongCodeZip code & GitHub commit \texttt{617a30b} \\
+SweRank (post hoc) & \texttt{Salesforce/SweRankEmbed-Small} \\
+\quad its revision & \texttt{745d2a06} \\
+Downstream check & \texttt{Qwen/Qwen2.5-Coder-7B-Instruct}, 4-bit \\
+Train and dev data & \texttt{princeton-nlp/SWE-bench} \\
+Lite & \texttt{princeton-nlp/SWE-bench\_Lite} \\
+Verified & \texttt{princeton-nlp/SWE-bench\_Verified} \\
+SWE-Gym & \texttt{SWE-Gym/SWE-Gym} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{Metrics}
 
-\emph{Gold-function recall} (primary) is the share of gold functions that are kept in full, where a function counts only if every non-blank line of it survives. This is deliberately strict for methods that cut inside functions, so we also report \emph{gold-line recall}, the share of edited pre-fix lines that survive, which treats every method alike. The \emph{all-gold rate} is the share of issues with every gold function kept, since one lost function can make an issue unfixable. \emph{Signature recall} counts a function if at least its signature survives. \emph{Gold-token precision} is the share of output tokens that belong to gold functions. \emph{Parse rate} is the share of pruned files that \texttt{ast.parse} accepts, among files that parsed before pruning. We also check actual compression, which confirms that no method exceeded a budget in any run, and latency.
+\emph{Gold-function recall} (primary) is computed per issue, as the share of that issue's gold functions that are kept in full, and then averaged over issues. A function counts only if every non-blank line of it survives. This is deliberately strict for methods that cut inside functions, so we also report \emph{gold-line recall}, the share of an issue's edited pre-fix lines that survive, averaged in the same way. It treats every method alike and covers \res{lite:oracle_imports:ast_trained:r0.25:gold_line_recall:n} Lite issues, since some patches edit existing lines outside any function. Because every issue counts once, an issue with many gold functions weighs as much as one with a single gold function. The \emph{all-gold rate} is the share of issues with every gold function kept, since one lost function can make an issue unfixable. \emph{Signature recall} counts a function if at least its signature survives. \emph{Gold-token precision} is the share of output tokens that belong to gold functions. \emph{Parse rate} is the share of pruned files that \texttt{ast.parse} accepts, among files that parsed before pruning. We also check actual compression, which confirms that no method exceeded a budget in any run, and latency. Differences between methods are given in percentage points (pp).
 
 \subsection{Statistics}
 
-All methods run on the same issues, so we compare them with a paired bootstrap over issues (10{,}000 resamples) and report 95\% percentile intervals and a two-sided $p$-value. The comparisons that test H1 and H2 were listed in the configuration file before any test run. Others are exploratory and described as such.
+All methods run on the same issues, so we compare them with a paired bootstrap over issues~\cite{bootstrap} (10{,}000 resamples) and report 95\% percentile intervals. Before any test run we listed in the configuration file the comparisons that test the hypotheses, all on gold-function recall. For H1: AST + BM25 against the line window and against chunk BM25, and AST + zero-shot UniXcoder against chunks ranked by the same encoder. For H2: the trained ranker against the zero-shot encoder, BM25 and the perplexity scorer, and the rank fusion against BM25. The comparisons with the two third-party systems were added later, when their adapters were written: after our own Lite results, but before those systems ran. Each comparison is made at the three relative budgets. In the primary setting all \stat{prereg:lite:oracle_imports:comparisons} of them on Lite and all \stat{prereg:verified:oracle_imports:comparisons} on Verified have intervals above zero (fewer on Verified because the perplexity scorer and the third-party systems ran on Lite only). The largest two-sided $p$-value is \stat{prereg:lite:oracle_imports:max_p} on Lite and \stat{prereg:verified:oracle_imports:max_p} on Verified. In the other candidate settings their intervals are above zero as well (largest $p$-value \stat{prereg:lite:bm25_5:max_p}, with BM25 top-5 files on Lite). The $p$-value of every comparison is in \texttt{results/summary/*\_paired.csv}. Everything else is exploratory and is marked as such where it appears: comparisons on gold-line recall, the selector ablations, the training seeds, the downstream check and the SweRankEmbed-Small row. We apply no correction for multiple comparisons.
