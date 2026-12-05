@@ -81,7 +81,8 @@ def num(text: str | None) -> float | None:
 def save(fig, name: str) -> None:
     FIGURE_DIR.mkdir(parents=True, exist_ok=True)
     fig.savefig(FIGURE_DIR / f"{name}.png", dpi=200, bbox_inches="tight")
-    fig.savefig(FIGURE_DIR / f"{name}.pdf", bbox_inches="tight")
+    # No creation date in the PDF, so rebuilding unchanged figures leaves git clean.
+    fig.savefig(FIGURE_DIR / f"{name}.pdf", bbox_inches="tight", metadata={"CreationDate": None})
     plt.close(fig)
     print(f"wrote results/figures/{name}.png")
 
